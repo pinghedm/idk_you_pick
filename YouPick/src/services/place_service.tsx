@@ -1,21 +1,19 @@
+import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from 'react-query'
 import { db, useCurrentUser } from 'services/firebase'
-import {
-    doc,
-    getDoc,
-    setDoc,
-    getDocs,
-    collection,
-    query as firebaseQuery,
-    where,
-} from 'firebase/firestore'
-import { PlaceAutocompleteResult } from 'services/map_service'
+import { doc, setDoc, updateDoc, getDocs, collection } from 'firebase/firestore'
+import { fetchPlaceLocation } from 'services/map_service'
 
-export type Place = Omit<PlaceAutocompleteResult, 'vicinity' | 'url' | 'website'> & {
+export interface Place {
+    place_id: string
+    name: string
     vicinity?: string
     url?: string
     website?: string
     addedBy?: string
+    lat?: number
+    lng?: number
+    last_visited?: string // YYYY-MM-DD, kept up to date by visit_service
 }
 
 export interface UserPlaceInfo {
@@ -28,156 +26,169 @@ export interface UserPlaceInfo {
     tags?: string[]
 }
 
-export const usePlaces = () => {
-    // TODO: paginate?
-    const _get = async () => {
-        const ref = collection(db, 'places')
-        const q = firebaseQuery(ref)
-        const queryResult = await getDocs(q)
-        const places: Place[] = []
-        queryResult.forEach(d => places.push(d.data() as Place))
-        return places
-    }
-    const query = useQuery(['places'], _get)
-    return query
+export type UserPlaceInfoPatch = Partial<Omit<UserPlaceInfo, 'user_id' | 'place_id'>>
+
+const EMPTY_INFO = { desire: null, rating: null, hard_no: false, notes: '', tags: [] }
+
+const fetchPlaces = async () => {
+    const result = await getDocs(collection(db, 'places'))
+    return result.docs.map(d => d.data() as Place)
 }
 
-export const useMatchingPlaces = (placeIds: string[]) => {
-    const _get = async (placeIds: string[]) => {
-        const ref = collection(db, 'places')
-        const q = firebaseQuery(ref)
-        const places: Place[] = []
-        const queryResult = await getDocs(q)
-        queryResult.forEach(d => places.push(d.data() as Place))
-        return places.filter(p => placeIds.includes(p.place_id))
-    }
-    const query = useQuery(['places', placeIds.sort()], () => _get(placeIds), {
-        enabled: placeIds.length > 0,
-    })
-    return query
+const fetchUserPlaceInfos = async (userId: string) => {
+    const result = await getDocs(collection(db, `users/${userId}/places`))
+    return result.docs.map(d => ({ ...EMPTY_INFO, ...(d.data() as UserPlaceInfo) }))
 }
+
+// TODO: paginate?
+export const usePlaces = () => useQuery(['places'], fetchPlaces)
 
 export const useCreatePlace = () => {
     const authUser = useCurrentUser()
-
-    const _post = async (place: Place) => {
-        if (!authUser) {
-            throw Error('Not Logged In')
-        }
-        const ref = doc(db, 'places/' + place.place_id)
-        const placeToAdd = { ...place, addedBy: authUser.uid }
-        await setDoc(ref, placeToAdd)
-        return placeToAdd
-    }
     const queryClient = useQueryClient()
-    const mutation = useMutation((place: Place) => _post(place), {
-        onMutate: async () => {
-            await queryClient.cancelQueries(['places'])
+    return useMutation(
+        async (place: Place) => {
+            if (!authUser) {
+                throw Error('Not Logged In')
+            }
+            // firestore refuses undefined values
+            const defined = Object.fromEntries(
+                Object.entries(place).filter(([_, value]) => value !== undefined),
+            )
+            const placeToAdd = { ...defined, addedBy: authUser.uid } as Place
+            await setDoc(doc(db, 'places', place.place_id), placeToAdd)
+            return placeToAdd
         },
-        onSettled: () => {
-            queryClient.invalidateQueries(['places'])
+        {
+            onSuccess: place => {
+                queryClient.setQueryData<Place[]>(['places'], old => [
+                    ...(old ?? []).filter(p => p.place_id !== place.place_id),
+                    place,
+                ])
+            },
+            onSettled: () => queryClient.invalidateQueries(['places']),
         },
-    })
-    return mutation
+    )
+}
+
+export const useSetPlaceLocation = () => {
+    const queryClient = useQueryClient()
+    return useMutation(
+        ({ placeId, lat, lng }: { placeId: string; lat: number; lng: number }) =>
+            updateDoc(doc(db, 'places', placeId), { lat, lng }),
+        { onSettled: () => queryClient.invalidateQueries(['places']) },
+    )
+}
+
+// manually added places have a uuid instead of a google id
+export const isGooglePlace = (placeId: string) =>
+    !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(placeId)
+
+const locationLookupsTried = new Set<string>()
+
+// Places added before we stored coordinates get them looked up once, then saved
+export const useBackfillLocations = (places: Place[] | undefined, enabled: boolean) => {
+    const queryClient = useQueryClient()
+    useEffect(() => {
+        if (!enabled || !places) {
+            return
+        }
+        let cancelled = false
+        const run = async () => {
+            for (const { place_id, lat } of places) {
+                if (cancelled) {
+                    return
+                }
+                if (
+                    lat !== undefined ||
+                    !isGooglePlace(place_id) ||
+                    locationLookupsTried.has(place_id)
+                ) {
+                    continue
+                }
+                locationLookupsTried.add(place_id)
+                try {
+                    const location = await fetchPlaceLocation(place_id)
+                    if (location) {
+                        await updateDoc(doc(db, 'places', place_id), location)
+                        queryClient.setQueryData<Place[]>(['places'], old =>
+                            (old ?? []).map(p =>
+                                p.place_id === place_id ? { ...p, ...location } : p,
+                            ),
+                        )
+                    }
+                } catch (error) {
+                    console.warn('Could not look up location for', place_id, error)
+                }
+                // google throttles bursts of lookups
+                await new Promise(resolve => setTimeout(resolve, 300))
+            }
+        }
+        run()
+        return () => {
+            cancelled = true
+        }
+    }, [places, enabled, queryClient])
 }
 
 export const useMyUserPlaceInfos = () => {
     const authUser = useCurrentUser()
-    const _get = async () => {
-        if (!authUser) {
-            throw Error('Not Logged In')
-        }
-        const ref = collection(db, `users/${authUser.uid}/places`)
-        const q = firebaseQuery(ref)
-        const queryResult = await getDocs(q)
-        const userPlaceInfos: UserPlaceInfo[] = []
-        queryResult.forEach(d => userPlaceInfos.push(d.data() as UserPlaceInfo))
-        return userPlaceInfos
-    }
-    const query = useQuery(['userPlaces', authUser?.uid], _get, { enabled: !!authUser })
-    return query
+    return useQuery(
+        ['userPlaces', authUser?.uid],
+        () => fetchUserPlaceInfos(authUser?.uid ?? ''),
+        { enabled: !!authUser },
+    )
 }
 
-export const useUpdateUserPlaceInfo = () => {
+// Only writes the fields in the patch, so it can't clobber the others
+export const useUpdateUserPlaceInfo = (placeId: string) => {
     const authUser = useCurrentUser()
-    const _post = async (updatedUserPlaceInfo: Omit<UserPlaceInfo, 'user_id'>) => {
-        if (!authUser) {
-            throw Error('Not Logged In')
-        }
-        const ref = doc(db, `users/${authUser.uid}/places/${updatedUserPlaceInfo.place_id}`)
-        const updatedUserPlaceInfo_ = { ...updatedUserPlaceInfo, user_id: authUser.uid }
-        await setDoc(ref, updatedUserPlaceInfo_)
-        return updatedUserPlaceInfo_
-    }
     const queryClient = useQueryClient()
-    const mutation = useMutation(
-        (updatedUserPlaceInfo: Omit<UserPlaceInfo, 'user_id'>) => _post(updatedUserPlaceInfo),
+    const queryKey = ['userPlaces', authUser?.uid]
+    return useMutation(
+        async (patch: UserPlaceInfoPatch) => {
+            if (!authUser) {
+                throw Error('Not Logged In')
+            }
+            await setDoc(
+                doc(db, `users/${authUser.uid}/places/${placeId}`),
+                { ...patch, place_id: placeId, user_id: authUser.uid },
+                { merge: true },
+            )
+        },
         {
-            onMutate: async () => {
-                await queryClient.cancelQueries(['userPlaces', authUser?.uid])
+            onMutate: async patch => {
+                await queryClient.cancelQueries(queryKey)
+                queryClient.setQueryData<UserPlaceInfo[] | undefined>(queryKey, old => {
+                    if (!old || !authUser) {
+                        return old
+                    }
+                    const current = old.find(info => info.place_id === placeId) ?? {
+                        ...EMPTY_INFO,
+                        place_id: placeId,
+                        user_id: authUser.uid,
+                    }
+                    return [
+                        ...old.filter(info => info.place_id !== placeId),
+                        { ...current, ...patch },
+                    ]
+                })
             },
-            onSettled: () => {
-                queryClient.invalidateQueries(['userPlaces', authUser?.uid])
-            },
+            onSettled: () => queryClient.invalidateQueries(queryKey),
         },
     )
-    return mutation
-}
-
-export const useCreateUserPlaceInfo = () => {
-    const authUser = useCurrentUser()
-    const _post = async (userPlaceInfo: Omit<UserPlaceInfo, 'user_id'>) => {
-        if (!authUser) {
-            throw Error('Not Logged In')
-        }
-        const newUserPlaceInfo: UserPlaceInfo = {
-            desire: userPlaceInfo.desire,
-            rating: userPlaceInfo.rating,
-            hard_no: userPlaceInfo.hard_no,
-            user_id: authUser.uid,
-            place_id: userPlaceInfo.place_id,
-            notes: userPlaceInfo.notes,
-            tags: userPlaceInfo.tags,
-        }
-        const ref = doc(db, `users/${authUser.uid}/places/${userPlaceInfo.place_id}`)
-        await setDoc(ref, newUserPlaceInfo)
-        return newUserPlaceInfo
-    }
-    const queryClient = useQueryClient()
-    const mutation = useMutation(
-        (userPlaceInfo: Omit<UserPlaceInfo, 'user_id'>) => _post(userPlaceInfo),
-        {
-            onMutate: async () => {
-                await queryClient.cancelQueries(['userPlaces', authUser?.uid])
-                await queryClient.cancelQueries(['places'])
-            },
-            onSettled: () => {
-                queryClient.invalidateQueries(['userPlaces', authUser?.uid])
-                queryClient.invalidateQueries(['places'])
-            },
-        },
-    )
-    return mutation
 }
 
 export const useMultipleUserPlaceInfos = (userIds: string[]) => {
     const authUser = useCurrentUser()
-    const _get = async (_userIds: string[]) => {
-        if (!authUser) {
-            return []
-        }
-        const places: UserPlaceInfo[] = []
-        const userIds = [..._userIds, authUser.uid]
-        for (let userId of userIds) {
-            const ref = collection(db, `users/${userId}/places`)
-            const q = firebaseQuery(ref)
-            const queryResult = await getDocs(q)
-            queryResult.forEach(upi => places.push(upi.data() as UserPlaceInfo))
-        }
-        return places
-    }
-    const query = useQuery(['findPlaces', userIds.sort()], () => _get(userIds), {
-        enabled: userIds.length > 0,
-    })
-    return query
+    return useQuery(
+        ['findPlaces', [...userIds].sort()],
+        async () => {
+            if (!authUser) {
+                return []
+            }
+            return (await Promise.all([...userIds, authUser.uid].map(fetchUserPlaceInfos))).flat()
+        },
+        { enabled: userIds.length > 0 },
+    )
 }

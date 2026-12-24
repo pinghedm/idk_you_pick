@@ -6,6 +6,7 @@ import {
     onAuthStateChanged,
     signOut,
     connectAuthEmulator,
+    User,
 } from 'firebase/auth'
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 
@@ -35,15 +36,10 @@ if (databaseUrl.includes('localhost')) {
 }
 
 // auth
+// undefined while firebase is still working out whether we're logged in
 export const useCurrentUser = () => {
-    const [curUser, setCurUser] = useState(auth.currentUser)
-    useEffect(() => {
-        onAuthStateChanged(auth, user => {
-            if (user) {
-                setCurUser(user)
-            }
-        })
-    }, [])
+    const [curUser, setCurUser] = useState<User | null | undefined>(auth.currentUser ?? undefined)
+    useEffect(() => onAuthStateChanged(auth, setCurUser), [])
     return curUser
 }
 

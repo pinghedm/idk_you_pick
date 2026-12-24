@@ -3,6 +3,9 @@ declare global {
 }
 
 export const shootConfetti = () => {
+    if (typeof confetti === 'undefined') {
+        return
+    }
     const count = 200,
         defaults = {
             origin: { y: 0.7 },

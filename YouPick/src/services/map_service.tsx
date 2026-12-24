@@ -1,14 +1,13 @@
-// import { useRef, useEffect } from 'react'
 import { useQuery } from 'react-query'
-// import { Input } from 'antd'
-const NYC = { lat: 40.7128, lng: -74.006 }
+
+export const NYC = { lat: 40.7128, lng: -74.006 }
 const defaultBounds = {
     north: NYC.lat + 0.1,
     south: NYC.lat - 0.1,
     east: NYC.lng + 0.1,
     west: NYC.lng - 0.1,
 }
-export const PlacesAPIAttributes = ['name', 'vicinity', 'website', 'place_id', 'url'] as const
+const PLACE_FIELDS = ['name', 'vicinity', 'website', 'place_id', 'url', 'geometry']
 
 interface PlacePredictionRequest {
     bounds: { north: number; south: number; east: number; west: number }
@@ -20,13 +19,22 @@ interface PlacePredictionRequest {
 
 interface PredictionResult {
     description: string
-    matched_substrings: any[]
     place_id: string
+}
+
+interface GooglePlaceResult {
+    name?: string
+    vicinity?: string // this is the short address, just street number and name
+    website?: string // this is the url that google thinks is the places
+    place_id?: string
+    url?: string // this is the url to google maps page on the place
+    geometry?: { location?: { lat: () => number; lng: () => number } }
 }
 
 declare global {
     interface Window {
         google: any
+        _mapsReady: Promise<void>
         _googlePlacesAutoComplete: {
             getPlacePredictions: (
                 request: PlacePredictionRequest,
@@ -34,23 +42,12 @@ declare global {
         }
         _googlePlacesService: {
             getDetails: (
-                request: {
-                    placeId: string
-                    fields: typeof PlacesAPIAttributes[number][]
-                },
-                callback: (result: PlaceAutocompleteResult, status: string) => void,
+                request: { placeId: string; fields: string[] },
+                callback: (result: GooglePlaceResult | null, status: string) => void,
             ) => void
         }
         _googlePlacesServiceStatus: Record<string, string>
     }
-}
-
-export interface PlaceAutocompleteResult extends Record<typeof PlacesAPIAttributes[number], any> {
-    name: string
-    vicinity: string // this is the short address, just street number and name
-    website: string // this is the url that google thinks is the places
-    place_id: string
-    url: string // this is the url to google maps page on the place
 }
 
 const PLACE_PREDICTION_DEFAULT_OPTIONS: Omit<PlacePredictionRequest, 'input'> = {
@@ -59,38 +56,50 @@ const PLACE_PREDICTION_DEFAULT_OPTIONS: Omit<PlacePredictionRequest, 'input'> = 
     strictBounds: true,
     types: ['restaurant', 'bar'],
 }
-export const useAutocompleteSuggestions = (query: string, enabled: boolean) => {
-    const rqQuery = useQuery(
+
+export const useAutocompleteSuggestions = (query: string, enabled: boolean) =>
+    useQuery(
         ['G_placeAutocomplete', query],
-        () =>
-            window._googlePlacesAutoComplete.getPlacePredictions({
+        async () => {
+            await window._mapsReady
+            return window._googlePlacesAutoComplete.getPlacePredictions({
                 input: query,
                 ...PLACE_PREDICTION_DEFAULT_OPTIONS,
-            }),
+            })
+        },
         { enabled },
     )
-    return rqQuery
+
+const getDetails = async (placeId: string, fields: string[]): Promise<GooglePlaceResult> => {
+    await window._mapsReady
+    return new Promise((resolve, reject) => {
+        window._googlePlacesService.getDetails({ placeId, fields }, (place, status) => {
+            if (place && status === window._googlePlacesServiceStatus.OK) {
+                resolve(place)
+            } else {
+                reject(new Error(`Google place lookup failed: ${status}`))
+            }
+        })
+    })
 }
 
-export const usePlaceDetails = (placeId: string) => {
-    const rqQuery = useQuery(
+export const fetchPlaceLocation = async (placeId: string) => {
+    const location = (await getDetails(placeId, ['geometry'])).geometry?.location
+    return location ? { lat: location.lat(), lng: location.lng() } : null
+}
+
+export const usePlaceDetails = (placeId: string | null) =>
+    useQuery(
         ['G_getPlaceDetails', placeId],
-        () => {
-            const result = new Promise((promiseRes, rej) => {
-                window._googlePlacesService.getDetails(
-                    { placeId, fields: [...PlacesAPIAttributes] },
-                    (place, status) => {
-                        if (status === window._googlePlacesServiceStatus.OK) {
-                            return promiseRes(place)
-                        } else {
-                            rej()
-                        }
-                    },
-                )
-            })
-            return result
+        async () => {
+            const { geometry, ...place } = await getDetails(placeId ?? '', PLACE_FIELDS)
+            return {
+                ...place,
+                name: place.name ?? '',
+                place_id: place.place_id ?? placeId ?? '',
+                lat: geometry?.location?.lat(),
+                lng: geometry?.location?.lng(),
+            }
         },
         { enabled: !!placeId },
     )
-    return rqQuery
-}

@@ -1,118 +1,114 @@
-import { useState, useEffect } from 'react'
-import './App.css'
-
-import { Spin, Layout, Menu, Button } from 'antd'
-// import { initMap } from 'services/map_service'
+import { ConfigProvider, Spin } from 'antd'
+import { CompassOutlined, UnorderedListOutlined, UserOutlined } from '@ant-design/icons'
 import { QueryClient, QueryClientProvider } from 'react-query'
-import {
-    BrowserRouter as Router,
-    Route,
-    Routes,
-    useLocation,
-    Navigate,
-    useNavigate,
-} from 'react-router-dom'
+import { BrowserRouter as Router, Route, Routes, Navigate, NavLink } from 'react-router-dom'
+import styled from 'styled-components'
 import Places from 'pages/Places/Places.lazy'
 import Profile from 'pages/Profile/Profile.lazy'
 import Login from 'pages/Login/Login.lazy'
 import FindPlace from 'pages/FindPlace/FindPlace.lazy'
-import { useCurrentUser, logout } from 'services/firebase'
+import { useCurrentUser } from 'services/firebase'
+import { antdTheme, DESKTOP_QUERY } from 'theme'
 
-type MenuOption = 'places' | 'pick' | 'friends' | 'profile' | 'logout'
-const Header = () => {
-    const location = useLocation()
-    const navigate = useNavigate()
+const Shell = styled.div`
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+`
 
-    const [currentMenuSelection, _] = useState<MenuOption>(
-        (location.pathname.split('/')[1] || 'places') as MenuOption,
-    )
-    return (
-        <Layout.Header style={{ position: 'sticky', top: 0, zIndex: 1, width: '100%' }}>
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                }}
-            >
-                <Menu
-                    style={{ flex: 1 }}
-                    theme="dark"
-                    mode="horizontal"
-                    defaultSelectedKeys={[currentMenuSelection]}
-                    onClick={e => {
-                        navigate({ pathname: e.key })
-                    }}
-                    items={[
-                        {
-                            key: 'places',
-                            label: 'Places',
-                        },
-                        {
-                            key: 'pick',
-                            label: 'Do Something Tonight',
-                        },
-                        // {
-                        //     key: 'friends',
-                        //     label: 'Friends',
-                        // },
-                        { key: 'profile', label: 'Profile' },
-                    ]}
-                ></Menu>
-                <Button
-                    onClick={() => {
-                        logout()
-                        window.location.reload()
-                    }}
-                >
-                    Logout
-                </Button>
-            </div>
-        </Layout.Header>
-    )
-}
+const Main = styled.main`
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+`
+
+const Tabs = styled.nav`
+    display: flex;
+    background: #000;
+    padding-bottom: env(safe-area-inset-bottom);
+
+    a {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: 8px 4px;
+        border-top: 3px solid transparent;
+        color: #c4c4c4;
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
+    }
+    a .anticon {
+        font-size: 20px;
+    }
+    a.active {
+        color: #fff;
+        border-top-color: #fff;
+    }
+
+    @media ${DESKTOP_QUERY} {
+        order: -1;
+        a {
+            flex: none;
+            flex-direction: row;
+            gap: 8px;
+            padding: 12px 20px;
+            font-size: 16px;
+        }
+    }
+`
 
 const ActualApp = () => {
     const authUser = useCurrentUser()
+    if (authUser === undefined) {
+        return <Spin style={{ display: 'block', paddingTop: '40vh' }} />
+    }
     if (authUser === null) {
         return <Login />
     }
 
     return (
-        <Layout style={{ width: '99vw' }}>
-            <Header />
-            <Layout.Content>
+        <Shell>
+            <Main>
                 <Routes>
-                    <Route path="/" element={<Navigate to={{ pathname: 'places' }} />} />
-                    <Route index path="places" element={<Places />} />
+                    <Route path="/" element={<Navigate to="/places" replace />} />
+                    <Route path="places/:placeId?" element={<Places />} />
                     <Route path="profile" element={<Profile />} />
                     <Route path="pick" element={<FindPlace />} />
                 </Routes>
-            </Layout.Content>
-        </Layout>
+            </Main>
+            <Tabs>
+                <NavLink to="/places">
+                    <UnorderedListOutlined />
+                    Places
+                </NavLink>
+                <NavLink to="/pick">
+                    <CompassOutlined />
+                    Tonight
+                </NavLink>
+                <NavLink to="/profile">
+                    <UserOutlined />
+                    Profile
+                </NavLink>
+            </Tabs>
+        </Shell>
     )
 }
 
-const App = () => {
-    const queryClient = new QueryClient({
-        defaultOptions: { queries: { staleTime: 1000 } },
-    })
-    const [mapLoaded, setMapLoaded] = useState(false)
-    useEffect(() => {
-        setMapLoaded(!!window._googlePlacesAutoComplete)
-    }, [])
-    const baseName = import.meta.env.BASE_URL
-    if (mapLoaded) {
-        return (
-            <Router basename={baseName ? baseName : undefined}>
-                <QueryClientProvider client={queryClient}>
-                    <ActualApp />
-                </QueryClientProvider>
-            </Router>
-        )
-    }
-    return <Spin />
-}
+const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: 1000 } },
+})
+
+const App = () => (
+    <ConfigProvider theme={antdTheme}>
+        <Router basename={import.meta.env.BASE_URL || undefined}>
+            <QueryClientProvider client={queryClient}>
+                <ActualApp />
+            </QueryClientProvider>
+        </Router>
+    </ConfigProvider>
+)
 
 export default App

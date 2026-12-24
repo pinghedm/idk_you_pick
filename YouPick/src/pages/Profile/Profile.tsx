@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useCurrentUserDetails, useUpdateCurrentUser } from 'services/user_service'
+import { logout } from 'services/firebase'
 import { Input, Button, Spin } from 'antd'
 import { CheckOutlined } from '@ant-design/icons'
 export interface ProfileProps {}
@@ -25,7 +26,7 @@ const Profile = ({}: ProfileProps) => {
                     flexDirection: 'row',
                     gap: '5px',
                     alignItems: 'center',
-                    width: '350px',
+                    maxWidth: '350px',
                 }}
             >
                 <Input
@@ -50,6 +51,15 @@ const Profile = ({}: ProfileProps) => {
                     disabled={!newName || newName === currentUser?.name}
                 />
             </div>
+            <Button
+                style={{ marginTop: '32px' }}
+                onClick={async () => {
+                    await logout()
+                    window.location.reload()
+                }}
+            >
+                Logout
+            </Button>
         </div>
     )
 }

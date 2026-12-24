@@ -2,23 +2,34 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="theme-color" content="#000000" />
         <title>YouPick</title>
     </head>
     <body>
-        <div id="root" style="height: 100vh;"></div>
+        <div id="root"></div>
         <script type="module" src="/src/main.tsx"></script>
         <script type="text/javascript">
-            const div = document.createElement('div')
-            // eslint-disable-next-line no-unused-vars
-            function initMap() {
-                window._googlePlacesAutoComplete = new window.google.maps.places.AutocompleteService()
-                window._googlePlacesService = new window.google.maps.places.PlacesService(div)
-                window._googlePlacesServiceStatus = window.google.maps.places.PlacesServiceStatus
-            }
+            // resolves once google maps is usable, rejects if the script can't load
+            window._mapsReady = new Promise(function (resolve, reject) {
+                window.initMap = function () {
+                    const div = document.createElement('div')
+                    window._googlePlacesAutoComplete = new window.google.maps.places.AutocompleteService()
+                    window._googlePlacesService = new window.google.maps.places.PlacesService(div)
+                    window._googlePlacesServiceStatus = window.google.maps.places.PlacesServiceStatus
+                    resolve()
+                }
+                window._mapsFailed = function () {
+                    reject(new Error('Google Maps failed to load'))
+                }
+            })
+            window._mapsReady.catch(function () {})
         </script>
-        <script src="https://maps.googleapis.com/maps/api/js?key=%VITE_MAPS_API_KEY%&libraries=places&callback=initMap"></script>
+        <script
+            src="https://maps.googleapis.com/maps/api/js?key=%VITE_MAPS_API_KEY%&libraries=places&callback=initMap"
+            onerror="window._mapsFailed()"
+        ></script>
         <script src="https://cdn.jsdelivr.net/npm/tsparticles-confetti@2.9.3/tsparticles.confetti.bundle.min.js"></script>
     </body>
 </html>

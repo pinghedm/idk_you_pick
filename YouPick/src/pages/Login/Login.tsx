@@ -17,11 +17,11 @@ const Login = ({}: LoginProps) => {
         }
     }
     return (
-        <div style={{ width: '100vw' }}>
+        <div style={{ padding: '16px' }}>
             <Typography.Title level={3}>You Pick</Typography.Title>
             <Card
                 title="Login to your account"
-                style={{ width: '50%', maxWidth: '400px', margin: 'auto', marginTop: '20%' }}
+                style={{ maxWidth: '400px', margin: '15vh auto 0' }}
             >
                 {error ? (
                     <Alert type="error" message={error} style={{ marginBottom: '10px' }} />

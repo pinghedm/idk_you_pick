@@ -1,332 +1,299 @@
-import React, { useState, useMemo } from 'react'
-import { useUsers, User, useCurrentUserDetails } from 'services/user_service'
-import { Typography, Button, Card, Radio, Input, Tag } from 'antd'
+import { useMemo, useState } from 'react'
+import { Alert, Button, Segmented, Spin, Tag } from 'antd'
+import { EnvironmentOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import styled from 'styled-components'
+import Bullet from 'components/Bullet'
+import MapView, { MapPin } from 'components/MapView'
+import { ListPane, MapPane, Page, Preview, Row, RowText, Toolbar } from 'components/PlaceLayout'
+import useIsDesktop from 'hooks/useIsDesktop'
 import {
-    useMultipleUserPlaceInfos,
-    UserPlaceInfo,
-    useMatchingPlaces,
     Place,
+    useBackfillLocations,
+    useMultipleUserPlaceInfos,
+    usePlaces,
+    UserPlaceInfo,
 } from 'services/place_service'
-import { ExportOutlined, StarOutlined, StarFilled } from '@ant-design/icons'
-import styled, { css } from 'styled-components'
+import { useCurrentUser } from 'services/firebase'
+import { useUsers } from 'services/user_service'
+import { colors, Score } from 'theme'
 
 export interface FindPlaceProps {}
-type AugmentedUserPlaceInfo = UserPlaceInfo & User
-type AugmentedPlace = Place & {
-    desireScore: number
-    ratingScore: number
-    userPlaceInfos: AugmentedUserPlaceInfo[]
+
+type SortMode = 'desire' | 'rating'
+
+interface Match {
+    place: Place
+    infos: UserPlaceInfo[]
+    average: number
+    scoredBy: number
 }
-const MOBILE_BREAKPOINT = '500px'
 
-const UserWrap = styled.div`
+const People = styled.div`
+    && {
+        overflow-x: auto;
+        padding: 3px;
+        margin: 5px -3px 0;
+    }
+    > * {
+        flex: none;
+    }
+`
+
+const MatchCard = styled.article`
+    border-bottom: 1px solid ${colors.line};
+    ${Row} {
+        border-bottom: 0;
+    }
+`
+
+const Scores = styled.div`
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-bottom: 10px;
-
-    @media screen and (min-width: ${MOBILE_BREAKPOINT}) {
-        flex-direction: row;
-        flex-wrap: wrap;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 0 16px 12px 64px;
+    font-size: 14px;
+    > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
     }
 `
 
-const LocationWrap = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    @media screen and (min-width: ${MOBILE_BREAKPOINT}) {
-        flex-direction: row;
-        flex-wrap: wrap;
+const Extras = styled.details`
+    padding: 0 16px 12px 64px;
+    font-size: 14px;
+    summary {
+        padding: 4px 0;
+        color: ${colors.been};
+        cursor: pointer;
+    }
+    p {
+        margin: 4px 0 8px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
     }
 `
 
-const CardWrap = styled(Card)`
-    width: 100%;
-    & .ant-card-head-title {
-        overflow: unset;
-        white-space: unset;
-    }
-    @media screen and (min-width: ${MOBILE_BREAKPOINT}) {
-        width: 30%;
-        min-width: 400px;
-    }
-`
-
-const UserRatingRow = ({
-    uip,
-    sortMode,
-    forceNoteOpen,
-    forceTagsOpen,
-}: {
-    uip: AugmentedUserPlaceInfo
-    sortMode: 'desire' | 'rating'
-    forceNoteOpen: boolean
-    forceTagsOpen: boolean
-}) => {
-    const [_notesOpen, setNotesOpen] = useState(false)
-    const [_tagsOpen, setTagsOpen] = useState(false)
-    const notesOpen = useMemo(() => _notesOpen || (forceNoteOpen && uip.notes), [
-        forceNoteOpen,
-        _notesOpen,
-        uip.notes,
-    ])
-    const tagsOpen = useMemo(() => _tagsOpen || (forceTagsOpen && (uip?.tags?.length ?? 0) > 0), [
-        forceTagsOpen,
-        _tagsOpen,
-        uip.tags,
-    ])
-
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                }}
-            >
-                <div
-                    style={{
-                        display: 'flex',
-                        flexDirection: 'row',
-                        gap: '5px',
-                        alignItems: 'center',
-                        flex: 1,
-                    }}
-                >
-                    <div
-                        style={{
-                            display: 'flex',
-                            flexDirection: 'row',
-                            gap: '1px',
-                        }}
-                    >
-                        {[1, 2, 3, 4, 5].map(rating => {
-                            const score = sortMode === 'desire' ? uip.desire : uip.rating
-                            if (score === null || rating > score) {
-                                return <StarOutlined key={rating} />
-                            } else {
-                                return <StarFilled key={rating} />
-                            }
-                        })}
-                    </div>
-                    {uip.name || uip.email || 'Unknown User'}{' '}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'row', gap: '5px' }}>
-                    <Button
-                        size="small"
-                        disabled={!uip.notes}
-                        onClick={() => {
-                            setNotesOpen(!notesOpen)
-                        }}
-                    >
-                        {notesOpen ? 'Hide' : 'Show'} Notes
-                    </Button>
-                    <Button
-                        size="small"
-                        disabled={(uip?.tags?.length ?? 0) === 0}
-                        onClick={() => {
-                            setTagsOpen(!tagsOpen)
-                        }}
-                    >
-                        {tagsOpen ? 'Hide' : 'Show'} Tags
-                    </Button>
-                </div>
-            </div>
-            {tagsOpen ? (
-                <div
-                    style={{ display: 'flex', flexDirection: 'row', gap: '2px', flexWrap: 'wrap' }}
-                >
-                    {(uip?.tags ?? []).map(t => (
-                        <Tag key={t}>{t}</Tag>
-                    ))}
-                </div>
-            ) : null}
-            {notesOpen ? <Input.TextArea readOnly value={uip.notes} /> : null}
-        </div>
-    )
-}
+const formatAverage = (n: number) => String(Math.round(n * 10) / 10)
 
 const FindPlace = ({}: FindPlaceProps) => {
-    const { data: currentUser } = useCurrentUserDetails()
+    const authUser = useCurrentUser()
+    const navigate = useNavigate()
+    const isDesktop = useIsDesktop()
+
+    // kept in the url so coming back from a place doesn't lose who's around
+    const [params, setParams] = useSearchParams()
+    const selectedUserIds = useMemo(() => params.getAll('with'), [params])
+    const sortMode: SortMode = params.get('sort') === 'rating' ? 'rating' : 'desire'
+    const mapChosen = params.get('view') === 'map'
+    const updateParams = (change: (next: URLSearchParams) => void) => {
+        const next = new URLSearchParams(params)
+        change(next)
+        setParams(next, { replace: true })
+    }
+
     const { data: users } = useUsers()
-    const userById: Record<string, User> = useMemo(
-        () => (users ?? []).reduce((memo, next) => ({ ...memo, [next.id]: next }), {}),
-        [users],
-    )
-    const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
-    const { data: _matchingUserPlaceInfos } = useMultipleUserPlaceInfos(selectedUserIds)
-    const matchingUserPlaceInfos = useMemo(() => {
-        const placesById: Record<string, AugmentedUserPlaceInfo[]> = {}
-        const hardNoPlaceIds = new Set<string>()
-        ;(_matchingUserPlaceInfos ?? []).forEach(upi => {
-            if (upi.hard_no) {
-                hardNoPlaceIds.add(upi.place_id)
-            }
-            placesById[upi.place_id] = [
-                ...(placesById?.[upi.place_id] ?? []),
-                { ...upi, ...userById[upi.user_id] },
-            ]
+    const { data: places, isError: placesFailed } = usePlaces()
+    const { data: infos, isError: infosFailed } = useMultipleUserPlaceInfos(selectedUserIds)
+    const [selectedId, setSelectedId] = useState<string | null>(null)
+
+    const hasPeople = selectedUserIds.length > 0
+    const showMap = isDesktop || (mapChosen && hasPeople)
+    const showList = isDesktop || !showMap
+    useBackfillLocations(places, showMap)
+
+    const nameOf = (userId: string) => {
+        if (userId === authUser?.uid) {
+            return 'You'
+        }
+        const user = users?.find(u => u.id === userId)
+        return user?.name || user?.email || 'Unknown user'
+    }
+
+    const matches = useMemo(() => {
+        const infosByPlaceId = new Map<string, UserPlaceInfo[]>()
+        ;(infos ?? []).forEach(info => {
+            infosByPlaceId.set(info.place_id, [...(infosByPlaceId.get(info.place_id) ?? []), info])
         })
-        return Object.fromEntries(
-            Object.entries(placesById).filter(([key, val]) => !hardNoPlaceIds.has(key)),
-        )
-    }, [_matchingUserPlaceInfos, userById])
-    const { data: _matchingPlaces } = useMatchingPlaces(Object.keys(matchingUserPlaceInfos))
-    const [sortMode, setSortMode] = useState<'desire' | 'rating'>('desire')
-    const matchingPlaces = useMemo(() => {
-        const places: AugmentedPlace[] = []
-        ;(_matchingPlaces ?? []).forEach(p => {
-            const place: AugmentedPlace = {
-                ...p,
-                desireScore:
-                    matchingUserPlaceInfos[p.place_id]
-                        .map(upi => upi.desire)
-                        .reduce((memo, next) => memo || 0 + (next || 0), 0) || 0,
-                ratingScore:
-                    matchingUserPlaceInfos[p.place_id]
-                        .map(upi => upi.rating)
-                        .reduce((memo, next) => memo || 0 + (next || 0), 0) || 0,
-                userPlaceInfos: matchingUserPlaceInfos[p.place_id],
-            }
-            places.push(place)
-        })
-        return places
-            .sort((p1, p2) =>
-                sortMode === 'desire'
-                    ? p1.desireScore - p2.desireScore
-                    : p1.ratingScore - p2.ratingScore,
+        return (places ?? [])
+            .flatMap((place): Match[] => {
+                const placeInfos = infosByPlaceId.get(place.place_id) ?? []
+                // only people who scored it count towards the average
+                const scores = placeInfos.flatMap(info => info[sortMode] || [])
+                if (!scores.length || placeInfos.some(info => info.hard_no)) {
+                    return []
+                }
+                return [
+                    {
+                        place,
+                        infos: placeInfos,
+                        average: scores.reduce((sum, n) => sum + n, 0) / scores.length,
+                        scoredBy: scores.length,
+                    },
+                ]
+            })
+            .sort(
+                (a, b) =>
+                    b.average - a.average ||
+                    b.scoredBy - a.scoredBy ||
+                    a.place.name.localeCompare(b.place.name),
             )
-            .reverse()
-    }, [matchingUserPlaceInfos, _matchingPlaces, sortMode])
+    }, [places, infos, sortMode])
 
-    const [allNotesOpen, setAllNotesOpen] = useState(false)
-    const [allTagsOpen, setAllTagsOpen] = useState(false)
+    const color = sortMode === 'rating' ? colors.been : colors.interested
+    const groupScore = ({ average, scoredBy }: Match): Score => ({
+        label: formatAverage(average),
+        color,
+        description: `Average ${formatAverage(average)} of 5 from ${scoredBy}`,
+    })
+
+    const pins = useMemo(
+        () =>
+            matches.flatMap((match): MapPin[] => {
+                const { place_id, name, lat, lng } = match.place
+                return lat !== undefined && lng !== undefined
+                    ? [{ id: place_id, name, lat, lng, score: groupScore(match) }]
+                    : []
+            }),
+        [matches, color],
+    )
+
+    const matchRow = (match: Match) => (
+        <Row
+            type="button"
+            onClick={() =>
+                navigate(`/places/${match.place.place_id}`, { state: { fromApp: true } })
+            }
+        >
+            <Bullet score={groupScore(match)} />
+            <RowText>
+                <strong>{match.place.name}</strong>
+                {match.place.vicinity ? <small>{match.place.vicinity}</small> : null}
+            </RowText>
+        </Row>
+    )
+
+    const selectedMatch = matches.find(m => m.place.place_id === selectedId)
+    const loaded = !!places && !!infos
+
     return (
-        <div style={{ width: '100%', height: '100%', padding: '15px' }}>
-            <Typography.Title level={3}>Find Me A Place!</Typography.Title>
-            <Typography.Title level={4}>Who Is Around Tonight?</Typography.Title>
-            <UserWrap>
-                {(users ?? [])
-                    .filter(u => u.id !== currentUser?.id)
-                    .map(u => (
-                        <Button
-                            key={u.id}
-                            style={{ fontSize: '24px', height: '50px' }}
-                            type={selectedUserIds.includes(u.id) ? 'primary' : undefined}
-                            onClick={() => {
-                                if (selectedUserIds.includes(u.id)) {
-                                    setSelectedUserIds(uids => uids.filter(id => id !== u.id))
-                                } else {
-                                    setSelectedUserIds(uids => [...uids, u.id])
-                                }
-                            }}
-                        >
-                            {u.name || u.email}
-                        </Button>
-                    ))}
-            </UserWrap>
-            <div style={{ fontSize: '24px', display: 'flex', flexDirection: 'row', gap: '5px' }}>
-                Sort By:
-                <Radio.Group
-                    value={sortMode}
-                    onChange={e => {
-                        setSortMode(e.target.value)
-                    }}
-                >
-                    <Radio style={{ fontSize: '24px' }} value={'desire'}>
-                        Want To Go To
-                    </Radio>
-                    <Radio style={{ fontSize: '24px' }} value={'rating'}>
-                        Have Enjoyed
-                    </Radio>
-                </Radio.Group>
-            </div>
-
-            {(matchingPlaces ?? []).length > 0 ? (
-                <>
-                    <Typography.Title level={4}>Results:</Typography.Title>
-                    <div style={{ display: 'flex', flexDirection: 'row', gap: '5px' }}>
-                        <Button
-                            onClick={() => {
-                                setAllNotesOpen(!allNotesOpen)
-                            }}
-                        >
-                            {allNotesOpen ? 'Hide' : 'Show'} All Notes
-                        </Button>
-                        <Button
-                            onClick={() => {
-                                setAllTagsOpen(!allTagsOpen)
-                            }}
-                        >
-                            {allTagsOpen ? 'Hide' : 'Show'} All Tags
-                        </Button>
-                    </div>
-                    <LocationWrap>
-                        {(matchingPlaces ?? []).map(place => (
-                            <CardWrap
-                                title={
-                                    <div>
-                                        {place.name} • {place.vicinity}
-                                    </div>
-                                }
-                                key={place.place_id}
-                            >
-                                <div
-                                    style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}
+        <Page>
+            <Toolbar>
+                <strong style={{ fontSize: '22px' }}>Who's around tonight?</strong>
+                <People>
+                    {(users ?? [])
+                        .filter(u => u.id && u.id !== authUser?.uid)
+                        .map(u => {
+                            const on = selectedUserIds.includes(u.id)
+                            return (
+                                <Button
+                                    key={u.id}
+                                    type={on ? 'primary' : 'default'}
+                                    aria-pressed={on}
+                                    onClick={() =>
+                                        updateParams(next => {
+                                            next.delete('with')
+                                            const ids = on
+                                                ? selectedUserIds.filter(id => id !== u.id)
+                                                : [...selectedUserIds, u.id]
+                                            ids.forEach(id => next.append('with', id))
+                                        })
+                                    }
                                 >
-                                    {place.userPlaceInfos
-                                        .sort((u1, u2) =>
-                                            (u1?.email ?? '').localeCompare(u2?.email ?? ''),
-                                        )
-                                        .map(uip => (
-                                            <UserRatingRow
-                                                uip={uip}
-                                                sortMode={sortMode}
-                                                key={uip.id}
-                                                forceNoteOpen={allNotesOpen}
-                                                forceTagsOpen={allTagsOpen}
-                                            />
+                                    {u.name || u.email}
+                                </Button>
+                            )
+                        })}
+                </People>
+                <div>
+                    <Segmented
+                        value={sortMode}
+                        options={[
+                            { label: 'Want to go', value: 'desire' },
+                            { label: 'Been', value: 'rating' },
+                        ]}
+                        onChange={value => updateParams(next => next.set('sort', String(value)))}
+                    />
+                    <span style={{ flex: 1 }} />
+                    {isDesktop ? null : (
+                        <Button
+                            type="primary"
+                            icon={showMap ? <UnorderedListOutlined /> : <EnvironmentOutlined />}
+                            disabled={!hasPeople}
+                            onClick={() =>
+                                updateParams(next => next.set('view', showMap ? 'list' : 'map'))
+                            }
+                        >
+                            {showMap ? 'List' : 'Map'}
+                        </Button>
+                    )}
+                </div>
+            </Toolbar>
+
+            <ListPane style={showList ? undefined : { display: 'none' }}>
+                {placesFailed || infosFailed ? (
+                    <Alert type="error" message="Couldn't load places. Try refreshing." />
+                ) : !hasPeople ? (
+                    <div style={{ padding: '16px' }}>Pick who's with you to see places.</div>
+                ) : !loaded ? (
+                    <Spin style={{ display: 'block', padding: '48px' }} />
+                ) : matches.length === 0 ? (
+                    <div style={{ padding: '16px' }}>
+                        {sortMode === 'desire'
+                            ? 'Nobody here has marked a place they want to go. Try Been.'
+                            : 'Nobody here has rated a place yet. Try Want to go.'}
+                    </div>
+                ) : (
+                    matches.map(match => {
+                        const extras = match.infos.filter(i => i.notes || i.tags?.length)
+                        return (
+                            <MatchCard key={match.place.place_id}>
+                                {matchRow(match)}
+                                <Scores>
+                                    {match.infos
+                                        .filter(i => i[sortMode])
+                                        .map(i => (
+                                            <span key={i.user_id}>
+                                                <Bullet
+                                                    size={22}
+                                                    score={{
+                                                        label: String(i[sortMode]),
+                                                        color,
+                                                        description: `${i[sortMode]} of 5`,
+                                                    }}
+                                                />
+                                                {nameOf(i.user_id)}
+                                            </span>
                                         ))}
-                                    <div
-                                        style={{
-                                            display: 'flex',
-                                            flexDirection: 'row',
-                                            gap: '5px',
-                                        }}
-                                    >
-                                        <Button
-                                            href={place.website}
-                                            target="_blank"
-                                            style={{ color: 'blue' }}
-                                        >
-                                            View Website
-                                            <ExportOutlined />
-                                        </Button>
-                                        <Button
-                                            href={place.url}
-                                            target="_blank"
-                                            style={{ color: 'blue' }}
-                                        >
-                                            View In Google Maps
-                                            <ExportOutlined />
-                                        </Button>
-                                    </div>
-                                    <Typography.Text type="secondary">
-                                        Added By:{' '}
-                                        {userById?.[place.addedBy ?? '']?.name ||
-                                            userById?.[place.addedBy ?? '']?.email ||
-                                            'Unknown User'}
-                                    </Typography.Text>
-                                </div>
-                            </CardWrap>
-                        ))}
-                    </LocationWrap>
-                </>
+                                </Scores>
+                                {extras.length ? (
+                                    <Extras>
+                                        <summary>Notes and tags</summary>
+                                        {extras.map(i => (
+                                            <div key={i.user_id}>
+                                                <strong>{nameOf(i.user_id)}</strong>{' '}
+                                                {(i.tags ?? []).map(t => (
+                                                    <Tag key={t}>{t}</Tag>
+                                                ))}
+                                                {i.notes ? <p>{i.notes}</p> : null}
+                                            </div>
+                                        ))}
+                                    </Extras>
+                                ) : null}
+                            </MatchCard>
+                        )
+                    })
+                )}
+            </ListPane>
+
+            {showMap ? (
+                <MapPane>
+                    <MapView pins={pins} selectedId={selectedId} onSelect={setSelectedId} />
+                    {selectedMatch ? <Preview>{matchRow(selectedMatch)}</Preview> : null}
+                </MapPane>
             ) : null}
-        </div>
+        </Page>
     )
 }
 
