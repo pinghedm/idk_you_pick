@@ -7,7 +7,7 @@ import {
     collection,
     getDocs,
     query as firebaseQuery,
-} from 'firebase/firestore'
+} from 'firebase/firestore/lite'
 
 export interface User {
     id: string

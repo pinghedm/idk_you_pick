@@ -8,7 +8,7 @@ import {
     connectAuthEmulator,
     User,
 } from 'firebase/auth'
-import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore'
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore/lite'
 
 const databaseUrl = import.meta.env.VITE_FIRESTORE_URL || ''
 const firebaseConfig = {

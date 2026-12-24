@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { db, useCurrentUser } from 'services/firebase'
-import { doc, setDoc, updateDoc, getDocs, collection, writeBatch } from 'firebase/firestore'
+import { doc, setDoc, updateDoc, getDocs, collection, writeBatch } from 'firebase/firestore/lite'
 import { fetchPlaceLocation } from 'services/map_service'
 
 export interface Place {

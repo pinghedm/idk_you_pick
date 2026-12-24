@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { collection, deleteField, doc, getDocs, writeBatch } from 'firebase/firestore'
+import { collection, deleteField, doc, getDocs, writeBatch } from 'firebase/firestore/lite'
 import { db, useCurrentUser } from 'services/firebase'
 
 export interface Visit {
