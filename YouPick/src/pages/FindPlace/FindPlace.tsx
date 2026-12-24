@@ -315,7 +315,7 @@ const FindPlace = (_props: FindPlaceProps) => {
                 ) : !hasPeople ? (
                     <div style={{ padding: '16px' }}>Pick who's with you to see places.</div>
                 ) : !loaded ? (
-                    <Spin style={{ display: 'block', padding: '48px' }} />
+                    <Spin style={{ display: 'flex', justifyContent: 'center', padding: '48px' }} />
                 ) : matches.length === 0 ? (
                     <div style={{ padding: '16px' }}>
                         {tags.length ? 'Nothing matches those tags.' : EMPTY_MESSAGES[sortMode]}

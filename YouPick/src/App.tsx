@@ -63,7 +63,7 @@ const Tabs = styled.nav`
 const ActualApp = () => {
     const authUser = useCurrentUser()
     if (authUser === undefined) {
-        return <Spin style={{ display: 'block', paddingTop: '40vh' }} />
+        return <Spin style={{ display: 'flex', justifyContent: 'center', paddingTop: '40vh' }} />
     }
     if (authUser === null) {
         return <Login />

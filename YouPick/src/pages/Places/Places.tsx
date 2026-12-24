@@ -182,7 +182,7 @@ const Places = (_props: PlacesProps) => {
                 {placesFailed || infosFailed ? (
                     <Alert type="error" title="Couldn't load your places. Try refreshing." />
                 ) : !loaded ? (
-                    <Spin style={{ display: 'block', padding: '48px' }} />
+                    <Spin style={{ display: 'flex', justifyContent: 'center', padding: '48px' }} />
                 ) : null}
                 {loaded
                     ? visible.map(p => (
