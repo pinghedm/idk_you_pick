@@ -14,6 +14,7 @@ import {
 } from 'services/place_service'
 import { useUsers } from 'services/user_service'
 import { colors, getScore } from 'theme'
+import EditPlace from './EditPlace'
 import Visits from './Visits'
 
 const Header = styled.header`
@@ -143,6 +144,7 @@ const PlaceDetail = ({ place, info, allTags, onBack }: PlaceDetailProps) => {
     const { data: users } = useUsers()
     const addedBy = users?.find(u => u.id === place.addedBy)
     const [pickingLocation, setPickingLocation] = useState(false)
+    const [editing, setEditing] = useState(false)
 
     return (
         <>
@@ -173,9 +175,12 @@ const PlaceDetail = ({ place, info, allTags, onBack }: PlaceDetailProps) => {
                                 Google Maps
                             </Button>
                         ) : null}
-                        {place.lat === undefined ? (
-                            <Button onClick={() => setPickingLocation(true)}>Put on map</Button>
+                        {place.lat === undefined || !isGooglePlace(place.place_id) ? (
+                            <Button onClick={() => setPickingLocation(true)}>
+                                {place.lat === undefined ? 'Put on map' : 'Move pin'}
+                            </Button>
                         ) : null}
+                        <Button onClick={() => setEditing(true)}>Edit</Button>
                     </Links>
                 </section>
 
@@ -250,6 +255,13 @@ const PlaceDetail = ({ place, info, allTags, onBack }: PlaceDetailProps) => {
                     Added by {addedBy?.name || addedBy?.email || 'unknown user'}
                 </div>
             </Body>
+            {editing ? (
+                <EditPlace
+                    place={place}
+                    onClose={() => setEditing(false)}
+                    onRemoved={onBack}
+                />
+            ) : null}
             {pickingLocation ? (
                 <LocationPicker place={place} onClose={() => setPickingLocation(false)} />
             ) : null}

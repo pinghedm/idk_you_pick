@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Spin } from 'antd'
+import { LatLng } from 'hooks/useMyLocation'
 import { NYC } from 'services/map_service'
 import { Score } from 'theme'
 
@@ -14,6 +15,7 @@ export interface MapPin {
 interface MapViewProps {
     pins: MapPin[]
     selectedId?: string | null
+    myLocation?: LatLng | null
     onSelect?: (id: string | null) => void
     onMapClick?: (location: { lat: number; lng: number }) => void
 }
@@ -35,7 +37,7 @@ const pinIcon = ({ label, color }: Score, selected: boolean) => {
     }
 }
 
-const MapView = ({ pins, selectedId, onSelect, onMapClick }: MapViewProps) => {
+const MapView = ({ pins, selectedId, myLocation, onSelect, onMapClick }: MapViewProps) => {
     const containerRef = useRef<HTMLDivElement>(null)
     const markersRef = useRef<Map<string, any>>(new Map())
     const userMovedRef = useRef(false)
@@ -122,6 +124,31 @@ const MapView = ({ pins, selectedId, onSelect, onMapClick }: MapViewProps) => {
         })
         return () => listener.remove()
     }, [map, pins])
+
+    // Declared after the fit above so that this one wins
+    useEffect(() => {
+        if (!map || !myLocation) {
+            return
+        }
+        userMovedRef.current = true
+        const marker = new window.google.maps.Marker({
+            map,
+            position: myLocation,
+            title: 'You are here',
+            zIndex: 2000,
+            icon: {
+                path: window.google.maps.SymbolPath.CIRCLE,
+                scale: 7,
+                fillColor: '#000',
+                fillOpacity: 1,
+                strokeColor: '#fff',
+                strokeWeight: 4,
+            },
+        })
+        map.setCenter(myLocation)
+        map.setZoom(14)
+        return () => marker.setMap(null)
+    }, [map, myLocation])
 
     const takeOver = () => {
         userMovedRef.current = true

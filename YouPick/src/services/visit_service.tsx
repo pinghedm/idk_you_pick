@@ -17,11 +17,14 @@ const visitsPath = (placeId: string) => `places/${placeId}/visits`
 
 export const newVisitId = (placeId: string) => doc(collection(db, visitsPath(placeId))).id
 
-export const today = () => {
-    const now = new Date()
+export const daysAgo = (days: number) => {
+    const date = new Date()
+    date.setDate(date.getDate() - days)
     const pad = (n: number) => String(n).padStart(2, '0')
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
+
+export const today = () => daysAgo(0)
 
 export const formatVisitDate = (date: string) => {
     const [year, month, day] = date.split('-').map(Number)

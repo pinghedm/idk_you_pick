@@ -1,5 +1,6 @@
 import styled from 'styled-components'
 import Bullet from 'components/Bullet'
+import { formatMiles } from 'hooks/useMyLocation'
 import { Place, UserPlaceInfo } from 'services/place_service'
 import { formatVisitDate } from 'services/visit_service'
 import { colors, DESKTOP_QUERY, getScore } from 'theme'
@@ -136,13 +137,16 @@ export const Legend = styled.div`
 export const PlaceRow = ({
     place,
     info,
+    miles,
     onClick,
 }: {
     place: Place
     info: UserPlaceInfo | null
+    miles?: number
     onClick: () => void
 }) => {
     const details = [
+        miles !== undefined && formatMiles(miles),
         place.last_visited && `Last visit ${formatVisitDate(place.last_visited)}`,
         place.vicinity,
         ...(info?.tags ?? []),

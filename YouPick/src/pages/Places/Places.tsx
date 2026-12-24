@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import MapView, { MapPin } from 'components/MapView'
+import NearMeButton from 'components/NearMeButton'
 import {
     DetailPane,
     Legend,
@@ -22,6 +23,7 @@ import {
 } from 'components/PlaceLayout'
 import useDebounce from 'hooks/useDebounce'
 import useIsDesktop from 'hooks/useIsDesktop'
+import useMyLocation, { distanceTo } from 'hooks/useMyLocation'
 import { useAutocompleteSuggestions } from 'services/map_service'
 import { useBackfillLocations, useMyUserPlaceInfos, usePlaces } from 'services/place_service'
 import { colors, getScore } from 'theme'
@@ -41,6 +43,7 @@ const Places = ({}: PlacesProps) => {
     const navigate = useNavigate()
     const location = useLocation()
     const isDesktop = useIsDesktop()
+    const myLocation = useMyLocation()
 
     const { data: allPlaces, isError: placesFailed } = usePlaces()
     const { data: infos, isError: infosFailed } = useMyUserPlaceInfos()
@@ -69,8 +72,13 @@ const Places = ({}: PlacesProps) => {
         () =>
             (allPlaces ?? [])
                 .filter(p => p.name.toLowerCase().includes(searchText.toLowerCase()))
-                .sort((a, b) => a.name.localeCompare(b.name)),
-        [allPlaces, searchText],
+                .sort(
+                    (a, b) =>
+                        (distanceTo(myLocation.location, a) ?? Infinity) -
+                            (distanceTo(myLocation.location, b) ?? Infinity) ||
+                        a.name.localeCompare(b.name),
+                ),
+        [allPlaces, searchText, myLocation.location],
     )
     const visible = useMemo(
         () =>
@@ -146,6 +154,7 @@ const Places = ({}: PlacesProps) => {
                         {loaded ? `${visible.length} places` : ''}
                         {hiddenCount ? `, ${hiddenCount} hidden` : ''}
                     </span>
+                    <NearMeButton myLocation={myLocation} />
                     <Button icon={<FilterOutlined />} onClick={() => setFiltersOpen(true)}>
                         Filters
                         <Badge count={filterCount} color={colors.ink} />
@@ -164,6 +173,9 @@ const Places = ({}: PlacesProps) => {
                         </Button>
                     )}
                 </div>
+                {myLocation.status === 'error' ? (
+                    <div role="alert">Couldn't get your location.</div>
+                ) : null}
             </Toolbar>
 
             <ListPane style={showList ? undefined : { display: 'none' }}>
@@ -178,6 +190,7 @@ const Places = ({}: PlacesProps) => {
                               key={p.place_id}
                               place={p}
                               info={infoByPlaceId.get(p.place_id) ?? null}
+                              miles={distanceTo(myLocation.location, p)}
                               onClick={() => openPlace(p.place_id)}
                           />
                       ))
@@ -235,7 +248,12 @@ const Places = ({}: PlacesProps) => {
 
             {mapOpened || isDesktop ? (
                 <MapPane style={showMap ? undefined : { display: 'none' }}>
-                    <MapView pins={pins} selectedId={selectedId} onSelect={setSelectedId} />
+                    <MapView
+                        pins={pins}
+                        selectedId={selectedId}
+                        myLocation={myLocation.location}
+                        onSelect={setSelectedId}
+                    />
                     <Legend>
                         <span>
                             <i style={{ background: colors.been }} /> Been
@@ -250,6 +268,7 @@ const Places = ({}: PlacesProps) => {
                             <PlaceRow
                                 place={selectedPlace}
                                 info={infoByPlaceId.get(selectedPlace.place_id) ?? null}
+                                miles={distanceTo(myLocation.location, selectedPlace)}
                                 onClick={() => openPlace(selectedPlace.place_id)}
                             />
                         </Preview>

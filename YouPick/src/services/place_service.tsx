@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { db, useCurrentUser } from 'services/firebase'
-import { doc, setDoc, updateDoc, getDocs, collection } from 'firebase/firestore'
+import { doc, setDoc, updateDoc, getDocs, collection, writeBatch } from 'firebase/firestore'
 import { fetchPlaceLocation } from 'services/map_service'
 
 export interface Place {
@@ -64,6 +64,31 @@ export const useCreatePlace = () => {
                 ...(old ?? []).filter(p => p.place_id !== place.place_id),
                 place,
             ])
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: ['places'] }),
+    })
+}
+
+export const useUpdatePlace = (placeId: string) => {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: (patch: Pick<Place, 'name' | 'vicinity' | 'website' | 'url'>) =>
+            updateDoc(doc(db, 'places', placeId), patch),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: ['places'] }),
+    })
+}
+
+// Everyone's own scores and notes stay behind, so they come back if it's added again from google
+export const useDeletePlace = (placeId: string) => {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: async () => {
+            // firestore doesn't delete subcollections along with their parent
+            const visits = await getDocs(collection(db, `places/${placeId}/visits`))
+            const batch = writeBatch(db)
+            visits.forEach(visit => batch.delete(visit.ref))
+            batch.delete(doc(db, 'places', placeId))
+            await batch.commit()
         },
         onSettled: () => queryClient.invalidateQueries({ queryKey: ['places'] }),
     })

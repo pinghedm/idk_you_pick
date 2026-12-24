@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
-import { Alert, Button, Segmented, Spin, Tag } from 'antd'
+import { Alert, Button, Segmented, Select, Spin, Tag } from 'antd'
 import { EnvironmentOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import styled from 'styled-components'
 import Bullet from 'components/Bullet'
 import MapView, { MapPin } from 'components/MapView'
 import { ListPane, MapPane, Page, Preview, Row, RowText, Toolbar } from 'components/PlaceLayout'
+import NearMeButton from 'components/NearMeButton'
 import useIsDesktop from 'hooks/useIsDesktop'
+import useMyLocation, { distanceTo, formatMiles } from 'hooks/useMyLocation'
 import {
     Place,
     useBackfillLocations,
@@ -16,11 +18,22 @@ import {
 } from 'services/place_service'
 import { useCurrentUser } from 'services/firebase'
 import { useUsers } from 'services/user_service'
+import { daysAgo, formatVisitDate } from 'services/visit_service'
 import { colors, Score } from 'theme'
 
 export interface FindPlaceProps {}
 
-type SortMode = 'desire' | 'rating'
+type SortMode = 'desire' | 'rating' | 'overdue'
+
+// what counts as "not lately"
+const OVERDUE_DAYS = 90
+const OVERDUE_MIN_RATING = 3
+
+const EMPTY_MESSAGES: Record<SortMode, string> = {
+    desire: 'Nobody here has marked a place they want to go. Try Been.',
+    rating: 'Nobody here has rated a place yet. Try Want to go.',
+    overdue: `Nowhere you like has gone ${OVERDUE_DAYS} days without a visit.`,
+}
 
 interface Match {
     place: Place
@@ -85,7 +98,12 @@ const FindPlace = ({}: FindPlaceProps) => {
     // kept in the url so coming back from a place doesn't lose who's around
     const [params, setParams] = useSearchParams()
     const selectedUserIds = useMemo(() => params.getAll('with'), [params])
-    const sortMode: SortMode = params.get('sort') === 'rating' ? 'rating' : 'desire'
+    const sortParam = params.get('sort')
+    const sortMode: SortMode =
+        sortParam === 'rating' || sortParam === 'overdue' ? sortParam : 'desire'
+    const scoreKey = sortMode === 'desire' ? 'desire' : 'rating'
+    const tags = useMemo(() => params.getAll('tag'), [params])
+    const myLocation = useMyLocation()
     const mapChosen = params.get('view') === 'map'
     const updateParams = (change: (next: URLSearchParams) => void) => {
         const next = new URLSearchParams(params)
@@ -111,7 +129,13 @@ const FindPlace = ({}: FindPlaceProps) => {
         return user?.name || user?.email || 'Unknown user'
     }
 
+    const allTags = useMemo(
+        () => [...new Set((infos ?? []).flatMap(i => i.tags ?? []))].sort(),
+        [infos],
+    )
+
     const matches = useMemo(() => {
+        const overdueBefore = daysAgo(OVERDUE_DAYS)
         const infosByPlaceId = new Map<string, UserPlaceInfo[]>()
         ;(infos ?? []).forEach(info => {
             infosByPlaceId.set(info.place_id, [...(infosByPlaceId.get(info.place_id) ?? []), info])
@@ -120,28 +144,44 @@ const FindPlace = ({}: FindPlaceProps) => {
             .flatMap((place): Match[] => {
                 const placeInfos = infosByPlaceId.get(place.place_id) ?? []
                 // only people who scored it count towards the average
-                const scores = placeInfos.flatMap(info => info[sortMode] || [])
+                const scores = placeInfos.flatMap(info => info[scoreKey] || [])
                 if (!scores.length || placeInfos.some(info => info.hard_no)) {
+                    return []
+                }
+                if (tags.length && !placeInfos.some(i => i.tags?.some(t => tags.includes(t)))) {
+                    return []
+                }
+                const average = scores.reduce((sum, n) => sum + n, 0) / scores.length
+                if (
+                    sortMode === 'overdue' &&
+                    (average < OVERDUE_MIN_RATING || (place.last_visited ?? '') > overdueBefore)
+                ) {
                     return []
                 }
                 return [
                     {
                         place,
                         infos: placeInfos,
-                        average: scores.reduce((sum, n) => sum + n, 0) / scores.length,
+                        average,
                         scoredBy: scores.length,
                     },
                 ]
             })
             .sort(
                 (a, b) =>
+                    (distanceTo(myLocation.location, a.place) ?? Infinity) -
+                        (distanceTo(myLocation.location, b.place) ?? Infinity) ||
+                    // longest ago first, then the ones with no visits logged
+                    (sortMode === 'overdue'
+                        ? (a.place.last_visited ?? '9').localeCompare(b.place.last_visited ?? '9')
+                        : 0) ||
                     b.average - a.average ||
                     b.scoredBy - a.scoredBy ||
                     a.place.name.localeCompare(b.place.name),
             )
-    }, [places, infos, sortMode])
+    }, [places, infos, sortMode, scoreKey, tags, myLocation.location])
 
-    const color = sortMode === 'rating' ? colors.been : colors.interested
+    const color = scoreKey === 'rating' ? colors.been : colors.interested
     const groupScore = ({ average, scoredBy }: Match): Score => ({
         label: formatAverage(average),
         color,
@@ -159,6 +199,19 @@ const FindPlace = ({}: FindPlaceProps) => {
         [matches, color],
     )
 
+    const detailsOf = ({ place }: Match) => {
+        const miles = distanceTo(myLocation.location, place)
+        return [
+            miles !== undefined && formatMiles(miles),
+            place.last_visited
+                ? `Last visit ${formatVisitDate(place.last_visited)}`
+                : sortMode === 'overdue' && 'No visits logged',
+            place.vicinity,
+        ]
+            .filter(Boolean)
+            .join(' • ')
+    }
+
     const matchRow = (match: Match) => (
         <Row
             type="button"
@@ -169,7 +222,7 @@ const FindPlace = ({}: FindPlaceProps) => {
             <Bullet score={groupScore(match)} />
             <RowText>
                 <strong>{match.place.name}</strong>
-                {match.place.vicinity ? <small>{match.place.vicinity}</small> : null}
+                <small>{detailsOf(match)}</small>
             </RowText>
         </Row>
     )
@@ -208,14 +261,35 @@ const FindPlace = ({}: FindPlaceProps) => {
                 </People>
                 <div>
                     <Segmented
+                        block
+                        style={{ flex: 1 }}
                         value={sortMode}
                         options={[
                             { label: 'Want to go', value: 'desire' },
                             { label: 'Been', value: 'rating' },
+                            { label: 'Not lately', value: 'overdue' },
                         ]}
                         onChange={value => updateParams(next => next.set('sort', String(value)))}
                     />
-                    <span style={{ flex: 1 }} />
+                </div>
+                <div>
+                    <Select
+                        mode="multiple"
+                        allowClear
+                        maxTagCount="responsive"
+                        aria-label="Filter by tag"
+                        placeholder="Any tag"
+                        style={{ flex: 1 }}
+                        value={tags}
+                        options={allTags.map(value => ({ value }))}
+                        onChange={(chosen: string[]) =>
+                            updateParams(next => {
+                                next.delete('tag')
+                                chosen.forEach(t => next.append('tag', t))
+                            })
+                        }
+                    />
+                    <NearMeButton myLocation={myLocation} />
                     {isDesktop ? null : (
                         <Button
                             type="primary"
@@ -229,6 +303,9 @@ const FindPlace = ({}: FindPlaceProps) => {
                         </Button>
                     )}
                 </div>
+                {myLocation.status === 'error' ? (
+                    <div role="alert">Couldn't get your location.</div>
+                ) : null}
             </Toolbar>
 
             <ListPane style={showList ? undefined : { display: 'none' }}>
@@ -240,9 +317,7 @@ const FindPlace = ({}: FindPlaceProps) => {
                     <Spin style={{ display: 'block', padding: '48px' }} />
                 ) : matches.length === 0 ? (
                     <div style={{ padding: '16px' }}>
-                        {sortMode === 'desire'
-                            ? 'Nobody here has marked a place they want to go. Try Been.'
-                            : 'Nobody here has rated a place yet. Try Want to go.'}
+                        {tags.length ? 'Nothing matches those tags.' : EMPTY_MESSAGES[sortMode]}
                     </div>
                 ) : (
                     matches.map(match => {
@@ -252,15 +327,15 @@ const FindPlace = ({}: FindPlaceProps) => {
                                 {matchRow(match)}
                                 <Scores>
                                     {match.infos
-                                        .filter(i => i[sortMode])
+                                        .filter(i => i[scoreKey])
                                         .map(i => (
                                             <span key={i.user_id}>
                                                 <Bullet
                                                     size={22}
                                                     score={{
-                                                        label: String(i[sortMode]),
+                                                        label: String(i[scoreKey]),
                                                         color,
-                                                        description: `${i[sortMode]} of 5`,
+                                                        description: `${i[scoreKey]} of 5`,
                                                     }}
                                                 />
                                                 {nameOf(i.user_id)}
@@ -289,7 +364,12 @@ const FindPlace = ({}: FindPlaceProps) => {
 
             {showMap ? (
                 <MapPane>
-                    <MapView pins={pins} selectedId={selectedId} onSelect={setSelectedId} />
+                    <MapView
+                        pins={pins}
+                        selectedId={selectedId}
+                        myLocation={myLocation.location}
+                        onSelect={setSelectedId}
+                    />
                     {selectedMatch ? <Preview>{matchRow(selectedMatch)}</Preview> : null}
                 </MapPane>
             ) : null}
