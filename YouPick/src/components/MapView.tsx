@@ -42,11 +42,14 @@ const MapView = ({ pins, selectedId, myLocation, onSelect, onMapClick }: MapView
     const markersRef = useRef<Map<string, any>>(new Map())
     const userMovedRef = useRef(false)
     const handlersRef = useRef({ onSelect, onMapClick })
-    handlersRef.current = { onSelect, onMapClick }
+    useEffect(() => {
+        handlersRef.current = { onSelect, onMapClick }
+    })
     const [map, setMap] = useState<any>(null)
     const [failed, setFailed] = useState(false)
 
     useEffect(() => {
+        const markers = markersRef.current
         let cancelled = false
         window._mapsReady
             .then(() => {
@@ -76,7 +79,7 @@ const MapView = ({ pins, selectedId, myLocation, onSelect, onMapClick }: MapView
             })
         return () => {
             cancelled = true
-            markersRef.current.clear()
+            markers.clear()
         }
     }, [])
 

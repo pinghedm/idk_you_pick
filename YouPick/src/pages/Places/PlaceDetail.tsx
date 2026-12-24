@@ -68,7 +68,9 @@ const directionsUrl = (place: Place) => {
 const Notes = ({ saved, onSave }: { saved: string; onSave: (notes: string) => void }) => {
     const [notes, setNotes] = useState(saved)
     const latest = useRef({ notes, saved, onSave })
-    latest.current = { notes, saved, onSave }
+    useEffect(() => {
+        latest.current = { notes, saved, onSave }
+    })
     const save = () => {
         const { notes, saved, onSave } = latest.current
         if (notes !== saved) {

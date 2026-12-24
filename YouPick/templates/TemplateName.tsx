@@ -2,7 +2,7 @@ import React from "react";
 
 export interface TemplateNameProps {}
 
-const TemplateName = ({}: TemplateNameProps) => {
+const TemplateName = (_props: TemplateNameProps) => {
     return <div>TemplateName Component</div>;
 };
 

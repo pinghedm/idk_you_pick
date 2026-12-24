@@ -53,7 +53,7 @@ export const useCreatePlace = () => {
             }
             // firestore refuses undefined values
             const defined = Object.fromEntries(
-                Object.entries(place).filter(([_, value]) => value !== undefined),
+                Object.entries(place).filter(([, value]) => value !== undefined),
             )
             const placeToAdd = { ...defined, addedBy: authUser.uid } as Place
             await setDoc(doc(db, 'places', place.place_id), placeToAdd)

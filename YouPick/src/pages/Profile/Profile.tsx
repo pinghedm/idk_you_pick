@@ -1,20 +1,16 @@
-import React, { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useCurrentUserDetails, useUpdateCurrentUser } from 'services/user_service'
 import { logout } from 'services/firebase'
 import { Input, Button, Spin } from 'antd'
 import { CheckOutlined } from '@ant-design/icons'
 export interface ProfileProps {}
 
-const Profile = ({}: ProfileProps) => {
+const Profile = (_props: ProfileProps) => {
     const { data: currentUser, status } = useCurrentUserDetails()
     const updateUserMutation = useUpdateCurrentUser()
 
-    const [newName, setNewName] = useState<string | undefined>(currentUser?.name)
-    useEffect(() => {
-        if (status !== 'pending' && currentUser?.name) {
-            setNewName(currentUser.name)
-        }
-    }, [currentUser, status])
+    const [editedName, setEditedName] = useState<string>()
+    const newName = editedName ?? currentUser?.name ?? ''
     if (status !== 'success') {
         return <Spin />
     }
@@ -32,10 +28,10 @@ const Profile = ({}: ProfileProps) => {
                 <Input
                     placeholder="Name"
                     onChange={e => {
-                        setNewName(e.target.value)
+                        setEditedName(e.target.value)
                     }}
                     value={newName}
-                    onPressEnter={e => {
+                    onPressEnter={() => {
                         if (newName && newName !== currentUser?.name) {
                             updateUserMutation.mutate({ name: newName.trim() })
                         }

@@ -4,7 +4,7 @@ import { loginUser } from 'services/firebase'
 
 export interface LoginProps {}
 
-const Login = ({}: LoginProps) => {
+const Login = (_props: LoginProps) => {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')

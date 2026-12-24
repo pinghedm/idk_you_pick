@@ -38,7 +38,7 @@ const TOGGLE_FILTERS = [
     { key: 'hideHardNo', label: 'Hide my hard nos' },
 ] as const
 
-const Places = ({}: PlacesProps) => {
+const Places = (_props: PlacesProps) => {
     const { placeId } = useParams()
     const navigate = useNavigate()
     const location = useLocation()

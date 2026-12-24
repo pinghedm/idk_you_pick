@@ -90,7 +90,13 @@ const Extras = styled.details`
 
 const formatAverage = (n: number) => String(Math.round(n * 10) / 10)
 
-const FindPlace = ({}: FindPlaceProps) => {
+const groupScore = ({ average, scoredBy }: Match, color: string): Score => ({
+    label: formatAverage(average),
+    color,
+    description: `Average ${formatAverage(average)} of 5 from ${scoredBy}`,
+})
+
+const FindPlace = (_props: FindPlaceProps) => {
     const authUser = useCurrentUser()
     const navigate = useNavigate()
     const isDesktop = useIsDesktop()
@@ -182,18 +188,13 @@ const FindPlace = ({}: FindPlaceProps) => {
     }, [places, infos, sortMode, scoreKey, tags, myLocation.location])
 
     const color = scoreKey === 'rating' ? colors.been : colors.interested
-    const groupScore = ({ average, scoredBy }: Match): Score => ({
-        label: formatAverage(average),
-        color,
-        description: `Average ${formatAverage(average)} of 5 from ${scoredBy}`,
-    })
 
     const pins = useMemo(
         () =>
             matches.flatMap((match): MapPin[] => {
                 const { place_id, name, lat, lng } = match.place
                 return lat !== undefined && lng !== undefined
-                    ? [{ id: place_id, name, lat, lng, score: groupScore(match) }]
+                    ? [{ id: place_id, name, lat, lng, score: groupScore(match, color) }]
                     : []
             }),
         [matches, color],
@@ -219,7 +220,7 @@ const FindPlace = ({}: FindPlaceProps) => {
                 navigate(`/places/${match.place.place_id}`, { state: { fromApp: true } })
             }
         >
-            <Bullet score={groupScore(match)} />
+            <Bullet score={groupScore(match, color)} />
             <RowText>
                 <strong>{match.place.name}</strong>
                 <small>{detailsOf(match)}</small>
