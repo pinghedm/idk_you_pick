@@ -3,7 +3,7 @@ import { PlacesProps } from "./Places";
 const LazyPlaces = lazy(() => import("./Places"));
 
 const Places = (
-    props: JSX.IntrinsicAttributes & {
+    props: React.JSX.IntrinsicAttributes & {
         children?: React.ReactNode;
     } & PlacesProps
 ) => (

@@ -3,7 +3,7 @@ import { LoginProps } from "./Login";
 const LazyLogin = lazy(() => import("./Login"));
 
 const Login = (
-    props: JSX.IntrinsicAttributes & {
+    props: React.JSX.IntrinsicAttributes & {
         children?: React.ReactNode;
     } & LoginProps
 ) => (

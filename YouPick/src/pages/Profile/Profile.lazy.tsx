@@ -3,7 +3,7 @@ import { ProfileProps } from "./Profile";
 const LazyProfile = lazy(() => import("./Profile"));
 
 const Profile = (
-    props: JSX.IntrinsicAttributes & {
+    props: React.JSX.IntrinsicAttributes & {
         children?: React.ReactNode;
     } & ProfileProps
 ) => (

@@ -4,7 +4,7 @@ export default function useDebounce<T>(value: T, timeout: number = 1000) {
     const [debouncedValue, setDebouncedValue] = useState(value)
 
     useEffect(() => {
-        const timeoutId: NodeJS.Timeout = setTimeout(() => {
+        const timeoutId: ReturnType<typeof setTimeout> = setTimeout(() => {
             setDebouncedValue(value)
         }, timeout)
         return () => clearTimeout(timeoutId)

@@ -24,7 +24,7 @@ const Login = ({}: LoginProps) => {
                 style={{ maxWidth: '400px', margin: '15vh auto 0' }}
             >
                 {error ? (
-                    <Alert type="error" message={error} style={{ marginBottom: '10px' }} />
+                    <Alert type="error" title={error} style={{ marginBottom: '10px' }} />
                 ) : null}
                 <Form layout="vertical">
                     <Form.Item label="E-mail" name="email">

@@ -146,11 +146,10 @@ const Places = ({}: PlacesProps) => {
                         {loaded ? `${visible.length} places` : ''}
                         {hiddenCount ? `, ${hiddenCount} hidden` : ''}
                     </span>
-                    <Badge count={filterCount} color={colors.ink}>
-                        <Button icon={<FilterOutlined />} onClick={() => setFiltersOpen(true)}>
-                            Filters
-                        </Button>
-                    </Badge>
+                    <Button icon={<FilterOutlined />} onClick={() => setFiltersOpen(true)}>
+                        Filters
+                        <Badge count={filterCount} color={colors.ink} />
+                    </Button>
                     {isDesktop ? null : (
                         <Button
                             type="primary"
@@ -169,7 +168,7 @@ const Places = ({}: PlacesProps) => {
 
             <ListPane style={showList ? undefined : { display: 'none' }}>
                 {placesFailed || infosFailed ? (
-                    <Alert type="error" message="Couldn't load your places. Try refreshing." />
+                    <Alert type="error" title="Couldn't load your places. Try refreshing." />
                 ) : !loaded ? (
                     <Spin style={{ display: 'block', padding: '48px' }} />
                 ) : null}
@@ -280,7 +279,7 @@ const Places = ({}: PlacesProps) => {
                 open={filtersOpen}
                 onClose={() => setFiltersOpen(false)}
                 placement="bottom"
-                height="auto"
+                size="auto"
                 title="Filters"
             >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

@@ -3,7 +3,7 @@ import { TemplateNameProps } from "./TemplateName";
 const LazyTemplateName = lazy(() => import("./TemplateName"));
 
 const TemplateName = (
-    props: JSX.IntrinsicAttributes & {
+    props: React.JSX.IntrinsicAttributes & {
         children?: React.ReactNode;
     } & TemplateNameProps
 ) => (

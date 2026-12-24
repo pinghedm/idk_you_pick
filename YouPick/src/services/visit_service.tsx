@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from 'react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { collection, deleteField, doc, getDocs, writeBatch } from 'firebase/firestore'
 import { db, useCurrentUser } from 'services/firebase'
 
@@ -40,26 +40,24 @@ const fetchVisits = async (placeId: string) => {
 }
 
 export const useVisits = (placeId: string) =>
-    useQuery(['visits', placeId], () => fetchVisits(placeId))
+    useQuery({ queryKey: ['visits', placeId], queryFn: () => fetchVisits(placeId) })
 
 const useVisitMutation = <T,>(placeId: string, mutate: (userId: string, arg: T) => Promise<void>) => {
     const authUser = useCurrentUser()
     const queryClient = useQueryClient()
-    return useMutation(
-        async (arg: T) => {
+    return useMutation({
+        mutationFn: async (arg: T) => {
             if (!authUser) {
                 throw Error('Not Logged In')
             }
             await mutate(authUser.uid, arg)
         },
-        {
-            onSettled: () => {
-                queryClient.invalidateQueries(['visits', placeId])
-                queryClient.invalidateQueries(['places'])
-                queryClient.invalidateQueries(['userPlaces', authUser?.uid])
-            },
+        onSettled: () => {
+            queryClient.invalidateQueries({ queryKey: ['visits', placeId] })
+            queryClient.invalidateQueries({ queryKey: ['places'] })
+            queryClient.invalidateQueries({ queryKey: ['userPlaces', authUser?.uid] })
         },
-    )
+    })
 }
 
 export const useSaveVisit = (placeId: string) =>

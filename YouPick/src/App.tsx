@@ -1,6 +1,6 @@
 import { ConfigProvider, Spin } from 'antd'
 import { CompassOutlined, UnorderedListOutlined, UserOutlined } from '@ant-design/icons'
-import { QueryClient, QueryClientProvider } from 'react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter as Router, Route, Routes, Navigate, NavLink } from 'react-router-dom'
 import styled from 'styled-components'
 import Places from 'pages/Places/Places.lazy'

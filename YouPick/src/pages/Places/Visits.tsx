@@ -57,7 +57,7 @@ const VisitForm = ({
         <Drawer
             open
             placement="bottom"
-            height="auto"
+            size="auto"
             title={isNew ? 'Log a visit' : 'Edit visit'}
             onClose={onClose}
         >
@@ -94,13 +94,13 @@ const VisitForm = ({
                     />
                 </label>
                 {saveVisit.isError || deleteVisit.isError ? (
-                    <Alert type="error" message="That didn't work. Try again." />
+                    <Alert type="error" title="That didn't work. Try again." />
                 ) : null}
                 <Button
                     type="primary"
                     block
-                    disabled={!draft.date || deleteVisit.isLoading}
-                    loading={saveVisit.isLoading}
+                    disabled={!draft.date || deleteVisit.isPending}
+                    loading={saveVisit.isPending}
                     onClick={() =>
                         saveVisit.mutate(
                             { ...draft, ordered: draft.ordered.trim(), note: draft.note.trim() },
@@ -119,8 +119,8 @@ const VisitForm = ({
                         <Button
                             danger
                             block
-                            disabled={saveVisit.isLoading}
-                            loading={deleteVisit.isLoading}
+                            disabled={saveVisit.isPending}
+                            loading={deleteVisit.isPending}
                         >
                             Delete visit
                         </Button>
@@ -162,7 +162,7 @@ const Visits = ({ placeId, users }: { placeId: string; users: User[] }) => {
             {isError ? (
                 <Alert
                     type="error"
-                    message="Couldn't load visits. Try refreshing."
+                    title="Couldn't load visits. Try refreshing."
                     style={{ marginTop: '12px' }}
                 />
             ) : !visits ? (

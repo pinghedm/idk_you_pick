@@ -233,7 +233,7 @@ const FindPlace = ({}: FindPlaceProps) => {
 
             <ListPane style={showList ? undefined : { display: 'none' }}>
                 {placesFailed || infosFailed ? (
-                    <Alert type="error" message="Couldn't load places. Try refreshing." />
+                    <Alert type="error" title="Couldn't load places. Try refreshing." />
                 ) : !hasPeople ? (
                     <div style={{ padding: '16px' }}>Pick who's with you to see places.</div>
                 ) : !loaded ? (

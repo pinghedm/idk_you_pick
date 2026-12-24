@@ -131,7 +131,7 @@ const MapView = ({ pins, selectedId, onSelect, onMapClick }: MapViewProps) => {
         return (
             <Alert
                 type="warning"
-                message="Google Maps didn't load. Check your connection or ad blocker, then refresh."
+                title="Google Maps didn't load. Check your connection or ad blocker, then refresh."
                 style={{ margin: '16px' }}
             />
         )

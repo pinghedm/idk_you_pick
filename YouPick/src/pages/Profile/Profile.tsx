@@ -11,7 +11,7 @@ const Profile = ({}: ProfileProps) => {
 
     const [newName, setNewName] = useState<string | undefined>(currentUser?.name)
     useEffect(() => {
-        if (status !== 'loading' && currentUser?.name) {
+        if (status !== 'pending' && currentUser?.name) {
             setNewName(currentUser.name)
         }
     }, [currentUser, status])

@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from 'react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { db, useCurrentUser } from 'services/firebase'
 import {
     doc,
@@ -28,7 +28,7 @@ export const useCurrentUserDetails = () => {
         const userDetails = userDetailsLazy.data() as User
         return { ...userDetails, email: authUser.email }
     }
-    const query = useQuery(['user', 'self'], _get, { enabled: !!authUser })
+    const query = useQuery({ queryKey: ['user', 'self'], queryFn: _get, enabled: !!authUser })
     return query
 }
 
@@ -45,12 +45,13 @@ export const useUpdateCurrentUser = () => {
     }
     const { data: user } = useCurrentUserDetails()
     const queryClient = useQueryClient()
-    const mutation = useMutation((patch: Partial<User>) => _post(patch), {
+    const mutation = useMutation({
+        mutationFn: (patch: Partial<User>) => _post(patch),
         onMutate: async () => {
-            await queryClient.cancelQueries(['user', 'self'])
+            await queryClient.cancelQueries({ queryKey: ['user', 'self'] })
         },
         onSettled: () => {
-            queryClient.invalidateQueries(['user', 'self'])
+            queryClient.invalidateQueries({ queryKey: ['user', 'self'] })
         },
     })
     return mutation
@@ -65,6 +66,6 @@ export const useUsers = () => {
         queryResult.forEach(d => users.push(d.data() as User))
         return users
     }
-    const query = useQuery(['user', 'all'], _get)
+    const query = useQuery({ queryKey: ['user', 'all'], queryFn: _get })
     return query
 }

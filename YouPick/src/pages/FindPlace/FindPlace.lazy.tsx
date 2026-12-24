@@ -3,7 +3,7 @@ import { FindPlaceProps } from "./FindPlace";
 const LazyFindPlace = lazy(() => import("./FindPlace"));
 
 const FindPlace = (
-    props: JSX.IntrinsicAttributes & {
+    props: React.JSX.IntrinsicAttributes & {
         children?: React.ReactNode;
     } & FindPlaceProps
 ) => (

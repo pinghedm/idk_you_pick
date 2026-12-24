@@ -34,7 +34,7 @@ const AddPlace = ({ newPlace, onClose, onAdded }: AddPlaceProps) => {
         <Drawer
             open
             placement="bottom"
-            height="auto"
+            size="auto"
             title={isManual ? 'Add a place' : 'Add this place?'}
             onClose={onClose}
         >
@@ -60,7 +60,7 @@ const AddPlace = ({ newPlace, onClose, onAdded }: AddPlaceProps) => {
                         </label>
                     ))
                 ) : isError ? (
-                    <Alert type="error" message="Couldn't get this place from Google. Try again." />
+                    <Alert type="error" title="Couldn't get this place from Google. Try again." />
                 ) : googlePlace ? (
                     <div>
                         <strong style={{ fontSize: '22px' }}>{googlePlace.name}</strong>
@@ -70,13 +70,13 @@ const AddPlace = ({ newPlace, onClose, onAdded }: AddPlaceProps) => {
                     <Spin />
                 )}
                 {createPlace.isError ? (
-                    <Alert type="error" message="That didn't save. Try again." />
+                    <Alert type="error" title="That didn't save. Try again." />
                 ) : null}
                 <Button
                     type="primary"
                     block
                     disabled={!place?.name.trim()}
-                    loading={createPlace.isLoading}
+                    loading={createPlace.isPending}
                     onClick={() => {
                         if (place) {
                             createPlace.mutate(place, {

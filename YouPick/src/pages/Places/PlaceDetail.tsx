@@ -95,16 +95,16 @@ const LocationPicker = ({ place, onClose }: { place: Place; onClose: () => void 
         <Drawer
             open
             placement="bottom"
-            height="85%"
+            size="85%"
             title="Tap where it is"
             onClose={onClose}
-            bodyStyle={{ padding: 0 }}
+            styles={{ body: { padding: 0 } }}
             footer={
                 <Button
                     type="primary"
                     block
                     disabled={!location}
-                    loading={setPlaceLocation.isLoading}
+                    loading={setPlaceLocation.isPending}
                     onClick={() => {
                         if (location) {
                             setPlaceLocation.mutate(
@@ -180,7 +180,7 @@ const PlaceDetail = ({ place, info, allTags, onBack }: PlaceDetailProps) => {
                 </section>
 
                 {updateInfo.isError ? (
-                    <Alert type="error" message="Your last change didn't save. Try again." />
+                    <Alert type="error" title="Your last change didn't save. Try again." />
                 ) : null}
 
                 {info?.hard_no ? null : (

@@ -1,4 +1,4 @@
-import { useQuery } from 'react-query'
+import { useQuery } from '@tanstack/react-query'
 
 export const NYC = { lat: 40.7128, lng: -74.006 }
 const defaultBounds = {
@@ -58,17 +58,17 @@ const PLACE_PREDICTION_DEFAULT_OPTIONS: Omit<PlacePredictionRequest, 'input'> = 
 }
 
 export const useAutocompleteSuggestions = (query: string, enabled: boolean) =>
-    useQuery(
-        ['G_placeAutocomplete', query],
-        async () => {
+    useQuery({
+        queryKey: ['G_placeAutocomplete', query],
+        queryFn: async () => {
             await window._mapsReady
             return window._googlePlacesAutoComplete.getPlacePredictions({
                 input: query,
                 ...PLACE_PREDICTION_DEFAULT_OPTIONS,
             })
         },
-        { enabled },
-    )
+        enabled,
+    })
 
 const getDetails = async (placeId: string, fields: string[]): Promise<GooglePlaceResult> => {
     await window._mapsReady
@@ -89,9 +89,9 @@ export const fetchPlaceLocation = async (placeId: string) => {
 }
 
 export const usePlaceDetails = (placeId: string | null) =>
-    useQuery(
-        ['G_getPlaceDetails', placeId],
-        async () => {
+    useQuery({
+        queryKey: ['G_getPlaceDetails', placeId],
+        queryFn: async () => {
             const { geometry, ...place } = await getDetails(placeId ?? '', PLACE_FIELDS)
             return {
                 ...place,
@@ -101,5 +101,5 @@ export const usePlaceDetails = (placeId: string | null) =>
                 lng: geometry?.location?.lng(),
             }
         },
-        { enabled: !!placeId },
-    )
+        enabled: !!placeId,
+    })
